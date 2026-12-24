@@ -1,0 +1,1646 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MailDraft — Локальный генератор черновиков .eml для Outlook</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-muted: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-soft: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success-bg: #dcfce7;
+      --success-text: #166534;
+      --amber-bg: #fef3c7;
+      --amber-text: #92400e;
+      --danger-bg: #fee2e2;
+      --danger-text: #991b1b;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    /* Header */
+    .header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .header-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #3b82f6);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+    }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+
+    .brand p {
+      font-size: 12px;
+      color: var(--text-soft);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .badge-privacy {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--success-bg);
+      color: var(--success-text);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* Buttons */
+    button, .btn {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+      padding: 8px 14px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-muted);
+    }
+
+    .btn-soft {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .btn-soft:hover:not(:disabled) {
+      background: #dbeafe;
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* KPI Summary Bar */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--text-soft);
+      font-weight: 500;
+    }
+
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-value.ok { color: #16a34a; }
+    .kpi-value.warn { color: #d97706; }
+    .kpi-value.indigo { color: var(--primary); }
+
+    /* Main 2-column layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface-muted);
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .card-body {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Form elements */
+    label.field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    input[type="text"],
+    textarea {
+      width: 100%;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: #fff;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input[type="text"]:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 92px;
+    }
+
+    .import-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .file-input-hidden {
+      display: none;
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--text-soft);
+    }
+
+    /* Variable Chips */
+    .chips-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .chip {
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      cursor: pointer;
+    }
+
+    .chip:hover {
+      background: #dbeafe;
+    }
+
+    /* Attachments Dropzone */
+    .dropzone {
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 18px;
+      text-align: center;
+      background: var(--surface-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .dropzone strong {
+      color: var(--primary);
+    }
+
+    .attach-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .attach-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+    }
+
+    .attach-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .attach-name {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .attach-size {
+      font-size: 11px;
+      color: var(--text-soft);
+    }
+
+    .btn-icon-del {
+      background: transparent;
+      color: var(--text-soft);
+      border: 1px solid transparent;
+      padding: 4px 8px;
+      font-size: 15px;
+      line-height: 1;
+      border-radius: 6px;
+    }
+
+    .btn-icon-del:hover {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+    }
+
+    .alert-warn {
+      background: var(--amber-bg);
+      color: var(--amber-text);
+      border: 1px solid #fcd34d;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    /* Contacts Table */
+    .table-wrap {
+      max-height: 290px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      padding: 9px 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    tbody tr {
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+
+    tbody tr:last-child {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    tbody tr.selected {
+      background: var(--primary-soft);
+    }
+
+    tbody td {
+      padding: 8px 10px;
+      max-width: 180px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status-ok { background: var(--success-bg); color: var(--success-text); }
+    .status-warn { background: var(--amber-bg); color: var(--amber-text); }
+    .status-err { background: var(--danger-bg); color: var(--danger-text); }
+
+    /* Preview Panel */
+    .sticky-right {
+      position: sticky;
+      top: 82px;
+    }
+
+    .preview-nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .preview-counter {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      min-width: 68px;
+      text-align: center;
+    }
+
+    .email-box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .email-meta {
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .email-meta-row {
+      display: grid;
+      grid-template-columns: 74px 1fr;
+      gap: 8px;
+      align-items: baseline;
+    }
+
+    .email-meta-key {
+      color: var(--text-soft);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .email-meta-val {
+      font-weight: 500;
+      word-break: break-word;
+    }
+
+    .email-body {
+      padding: 16px;
+      font-size: 13.5px;
+      white-space: pre-wrap;
+      min-height: 170px;
+      color: var(--text);
+      line-height: 1.55;
+    }
+
+    .missing-var {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .preview-attachments {
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+      background: var(--surface-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .preview-attach-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .export-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .progress-bar-wrap {
+      height: 6px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      display: none;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.2s ease;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 50;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .sticky-right {
+        position: static;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .export-actions {
+        grid-template-columns: 1fr;
+      }
+      .container {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+          </svg>
+        </div>
+        <div>
+          <h1>MailDraft — Локальный генератор черновиков .eml для Outlook</h1>
+          <p>Персонализированные письма с вложениями и флагом X-Unsent: 1 без установки ПО</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="badge-privacy">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          Local-first • 0% отправки в сеть
+        </span>
+        <button class="btn-secondary" id="btnLoadDemo" type="button">Загрузить демо-данные</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Summary -->
+    <section class="kpi-grid" aria-label="Сводка проверки">
+      <div class="kpi-card">
+        <span class="kpi-label">Всего строк в таблице</span>
+        <span class="kpi-value" id="kpiTotal">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Готово к выгрузке</span>
+        <span class="kpi-value ok" id="kpiReady">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Пропущено (ошибки / дубликаты)</span>
+        <span class="kpi-value warn" id="kpiSkipped">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Размер вложений</span>
+        <span class="kpi-value indigo" id="kpiAttachSize">0 КБ</span>
+      </div>
+    </section>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <!-- Left Column -->
+      <div class="col-stack">
+        <!-- 1. Contacts Import -->
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title"><span class="step-num">1</span> Импорт контактов (CSV или Excel)</h2>
+            <div>
+              <input type="file" id="csvFileInput" class="file-input-hidden" accept=".csv,.txt,.tsv" />
+              <button class="btn-soft btn-sm" id="btnUploadCsv" type="button">Выбрать .csv файл</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div>
+              <label class="field-label" for="rawTableInput">Или вставьте таблицу прямо из Excel (Ctrl+C → Ctrl+V) с заголовками</label>
+              <textarea id="rawTableInput" placeholder="email;greeting;company;deadline&#10;anna@company.ru;Добрый день, Анна!;ООО Вектор;20 декабря"></textarea>
+            </div>
+            <div class="import-row">
+              <span class="hint">Поддерживаются разделители <b>;</b> (русский Excel), <b>,</b> и табуляция (TSV), а также UTF-8 BOM.</span>
+              <button class="btn-secondary btn-sm" id="btnParseTable" type="button">Разобрать таблицу</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Template Editor -->
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title"><span class="step-num">2</span> Шаблон письма</h2>
+            <span class="hint">Клик по переменной вставит её в поле</span>
+          </div>
+          <div class="card-body">
+            <div class="chips-wrap" id="varChips"></div>
+            <div>
+              <label class="field-label" for="subjectInput">Тема письма</label>
+              <input type="text" id="subjectInput" value="Приглашение к участию в проекте — {company}" />
+            </div>
+            <div>
+              <label class="field-label" for="globalDeadlineInput">Общий дедлайн (для всех писем, если не указан в таблице)</label>
+              <input type="text" id="globalDeadlineInput" value="28 декабря" placeholder="например, 28 декабря" />
+            </div>
+            <div>
+              <label class="field-label" for="bodyInput">Текст письма</label>
+              <textarea id="bodyInput" style="min-height: 150px;">{greeting}
+
+Направляем материалы для {company} в рамках согласованного сотрудничества.
+Будем благодарны за обратную связь или подтверждение до {deadline}.
+
+Если возникнут вопросы — просто ответьте на это письмо.
+
+С уважением,
+Команда проекта</textarea>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Attachments -->
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title"><span class="step-num">3</span> Вложения в письмо</h2>
+            <span class="hint" id="attachCountLabel">Файлов: 0</span>
+          </div>
+          <div class="card-body">
+            <input type="file" id="attachFileInput" class="file-input-hidden" multiple />
+            <div class="dropzone" id="attachDropzone" role="button" tabindex="0">
+              Перетащите файлы сюда или <strong>выберите на компьютере</strong><br />
+              <span class="hint">PDF, DOCX, XLSX, изображения — вшиваются прямо в .eml (MIME multipart/mixed)</span>
+            </div>
+            <div class="alert-warn" id="attachWarn" style="display: none;">
+              Общий размер вложений превышает 15 МБ. Почтовые серверы и Outlook могут ограничить отправку таких писем.
+            </div>
+            <div class="attach-list" id="attachList"></div>
+          </div>
+        </section>
+
+        <!-- 4. Validation Table -->
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title"><span class="step-num">4</span> Список и проверка контактов</h2>
+            <span class="hint">Клик по строке откроет предпросмотр</span>
+          </div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr id="tableHeadRow"></tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Live Preview & Export -->
+      <div class="col-stack sticky-right">
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Предпросмотр и экспорт .eml</h2>
+            <div class="preview-nav">
+              <button class="btn-secondary btn-sm" id="btnPrev" type="button" title="Предыдущее письмо">←</button>
+              <span class="preview-counter" id="previewCounter">0 / 0</span>
+              <button class="btn-secondary btn-sm" id="btnNext" type="button" title="Следующее письмо">→</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="email-box">
+              <div class="email-meta">
+                <div class="email-meta-row">
+                  <span class="email-meta-key">Кому:</span>
+                  <span class="email-meta-val" id="previewTo">—</span>
+                </div>
+                <div class="email-meta-row">
+                  <span class="email-meta-key">Тема:</span>
+                  <span class="email-meta-val" id="previewSubject">—</span>
+                </div>
+                <div class="email-meta-row">
+                  <span class="email-meta-key">Статус:</span>
+                  <span class="email-meta-val" id="previewStatus">—</span>
+                </div>
+              </div>
+              <div class="email-body" id="previewBody">Загрузите контакты для предпросмотра.</div>
+              <div class="preview-attachments" id="previewAttachments" style="display: none;"></div>
+            </div>
+
+            <div class="export-actions">
+              <button class="btn-secondary" id="btnDownloadCurrent" type="button">Скачать текущий .eml</button>
+              <button class="btn-primary" id="btnDownloadAll" type="button">Скачать все готовые (.eml)</button>
+            </div>
+            <div class="progress-bar-wrap" id="progressWrap">
+              <div class="progress-bar-fill" id="progressFill"></div>
+            </div>
+            <p class="hint" id="exportHint">
+              Файлы содержат заголовок <code>X-Unsent: 1</code> — при двойном клике Microsoft Outlook откроет их сразу как готовые черновики для проверки и отправки.
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const DEMO_CSV = [
+        "email;name;company",
+        "elena.sokolova@sever-tech.ru;Елена;ООО «Север-Тех»",
+        "a.morozov@altair-group.ru;Алексей;ГК «Альтаир»",
+        "maria.k@finline.ru;;ФинЛайн Консалтинг",
+        "elena.sokolova@sever-tech.ru;Елена;ООО «Север-Тех»"
+      ].join("\n");
+
+      const state = {
+        headers: [],
+        rows: [],        // { raw: {}, status: 'ok'|'dup'|'email'|'empty', reason: '', missingVars: [] }
+        selectedIndex: 0,
+        attachments: [], // { name, type, size, base64 }
+        activeField: null
+      };
+
+      // DOM elements
+      const el = {
+        btnLoadDemo: document.getElementById("btnLoadDemo"),
+        csvFileInput: document.getElementById("csvFileInput"),
+        btnUploadCsv: document.getElementById("btnUploadCsv"),
+        rawTableInput: document.getElementById("rawTableInput"),
+        btnParseTable: document.getElementById("btnParseTable"),
+        varChips: document.getElementById("varChips"),
+        subjectInput: document.getElementById("subjectInput"),
+        globalDeadlineInput: document.getElementById("globalDeadlineInput"),
+        bodyInput: document.getElementById("bodyInput"),
+        attachFileInput: document.getElementById("attachFileInput"),
+        attachDropzone: document.getElementById("attachDropzone"),
+        attachList: document.getElementById("attachList"),
+        attachWarn: document.getElementById("attachWarn"),
+        attachCountLabel: document.getElementById("attachCountLabel"),
+        kpiTotal: document.getElementById("kpiTotal"),
+        kpiReady: document.getElementById("kpiReady"),
+        kpiSkipped: document.getElementById("kpiSkipped"),
+        kpiAttachSize: document.getElementById("kpiAttachSize"),
+        tableHeadRow: document.getElementById("tableHeadRow"),
+        tableBody: document.getElementById("tableBody"),
+        btnPrev: document.getElementById("btnPrev"),
+        btnNext: document.getElementById("btnNext"),
+        previewCounter: document.getElementById("previewCounter"),
+        previewTo: document.getElementById("previewTo"),
+        previewSubject: document.getElementById("previewSubject"),
+        previewStatus: document.getElementById("previewStatus"),
+        previewBody: document.getElementById("previewBody"),
+        previewAttachments: document.getElementById("previewAttachments"),
+        btnDownloadCurrent: document.getElementById("btnDownloadCurrent"),
+        btnDownloadAll: document.getElementById("btnDownloadAll"),
+        progressWrap: document.getElementById("progressWrap"),
+        progressFill: document.getElementById("progressFill"),
+        toast: document.getElementById("toast")
+      };
+
+      let toastTimer = null;
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toast.classList.remove("show"), 2800);
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function formatBytes(bytes) {
+        if (bytes === 0) return "0 КБ";
+        const mb = bytes / (1024 * 1024);
+        if (mb >= 1) return mb.toFixed(2).replace(".", ",") + " МБ";
+        return Math.max(1, Math.round(bytes / 1024)) + " КБ";
+      }
+
+      // RFC 2045/2047 UTF-8 Base64 helpers
+      function utf8ToBase64(str) {
+        const bytes = new TextEncoder().encode(str);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        return btoa(binary);
+      }
+
+      function encodeMimeHeader(str) {
+        if (!str) return "";
+        // Encode with UTF-8 Base64 for reliable Cyrillic support in Outlook
+        return "=?UTF-8?B?" + utf8ToBase64(str) + "?=";
+      }
+
+      function wrapBase64(b64, lineLength = 76) {
+        const lines = [];
+        for (let i = 0; i < b64.length; i += lineLength) {
+          lines.push(b64.slice(i, i + lineLength));
+        }
+        return lines.join("\r\n");
+      }
+
+      function sanitizeFilename(name) {
+        return String(name || "draft")
+          .toLowerCase()
+          .replace(/[^a-zа-яё0-9_-]+/gi, "_")
+          .replace(/^_+|_+$/g, "")
+          .slice(0, 40) || "draft";
+      }
+
+      // Detect CSV / TSV delimiter and parse quoted fields
+      function detectDelimiter(headerLine) {
+        const counts = {
+          "\t": (headerLine.match(/\t/g) || []).length,
+          ";": (headerLine.match(/;/g) || []).length,
+          ",": (headerLine.match(/,/g) || []).length
+        };
+        if (counts["\t"] >= counts[";"] && counts["\t"] >= counts[","] && counts["\t"] > 0) return "\t";
+        if (counts[";"] >= counts[","] && counts[";"] > 0) return ";";
+        return ",";
+      }
+
+      function parseDelimitedText(text) {
+        const cleaned = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+        if (!cleaned) return { headers: [], records: [] };
+
+        const firstLine = cleaned.split("\n")[0];
+        const delimiter = detectDelimiter(firstLine);
+
+        const rows = [];
+        let row = [];
+        let field = "";
+        let inQuotes = false;
+
+        for (let i = 0; i < cleaned.length; i++) {
+          const ch = cleaned[i];
+          const next = cleaned[i + 1];
+
+          if (inQuotes) {
+            if (ch === '"' && next === '"') {
+              field += '"';
+              i++;
+            } else if (ch === '"') {
+              inQuotes = false;
+            } else {
+              field += ch;
+            }
+          } else {
+            if (ch === '"') {
+              inQuotes = true;
+            } else if (ch === delimiter) {
+              row.push(field.trim());
+              field = "";
+            } else if (ch === "\n") {
+              row.push(field.trim());
+              if (row.some((cell) => cell !== "")) rows.push(row);
+              row = [];
+              field = "";
+            } else {
+              field += ch;
+            }
+          }
+        }
+        row.push(field.trim());
+        if (row.some((cell) => cell !== "")) rows.push(row);
+
+        if (rows.length === 0) return { headers: [], records: [] };
+
+        const headers = rows[0].map((h, idx) => h.trim() || `col_${idx + 1}`);
+        const records = rows.slice(1).map((r) => {
+          const obj = {};
+          headers.forEach((h, idx) => {
+            obj[h] = (r[idx] ?? "").trim();
+          });
+          return obj;
+        });
+
+        return { headers, records };
+      }
+
+      function findEmailColumn(headers) {
+        return (
+          headers.find((h) => /^e-?mail$/i.test(h)) ||
+          headers.find((h) => /mail|почт/i.test(h)) ||
+          headers[0]
+        );
+      }
+
+      function extractPlaceholders(template) {
+        const set = new Set();
+        const re = /\{([^{}\s]+)\}/g;
+        let m;
+        while ((m = re.exec(template)) !== null) {
+          set.add(m[1]);
+        }
+        return Array.from(set);
+      }
+
+      function isValidEmail(email) {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+      }
+
+      function validateRows() {
+        const emailCol = findEmailColumn(state.headers);
+        const usedVars = new Set([
+          ...extractPlaceholders(el.subjectInput.value),
+          ...extractPlaceholders(el.bodyInput.value)
+        ]);
+        const seen = new Set();
+
+        state.rows = state.rows.map((item) => {
+          const raw = item.raw;
+          // Автоматическое приветствие из колонки name (или имя/greeting)
+          const nameCol = state.headers.find((h) => /^(name|имя)$/i.test(h));
+          const personName = nameCol ? (raw[nameCol] || "").trim() : "";
+          raw.greeting = personName ? `Добрый день, ${personName}!` : "Добрый день!";
+
+          const deadlineCol = state.headers.find((h) => /^(deadline|дедлайн|срок)$/i.test(h));
+          const rowDeadline = deadlineCol ? (raw[deadlineCol] || "").trim() : "";
+          raw.deadline = rowDeadline || (el.globalDeadlineInput.value || "").trim();
+          
+          const email = (raw[emailCol] || "").trim().toLowerCase();
+          const missingVars = [];
+
+          usedVars.forEach((v) => {
+            const val = (raw[v] ?? "").trim();
+            if (!val) missingVars.push(v);
+          });
+
+          if (!email || !isValidEmail(email)) {
+            return { raw, email, status: "email", reason: "Нет/неверный email", missingVars };
+          }
+          if (seen.has(email)) {
+            return { raw, email, status: "dup", reason: "Дубликат", missingVars };
+          }
+          seen.add(email);
+
+          if (missingVars.length > 0) {
+            return { raw, email, status: "empty", reason: "Пустое поле", missingVars };
+          }
+
+          return { raw, email, status: "ok", reason: "Готово", missingVars: [] };
+        });
+      }
+
+      function applyTemplate(template, raw) {
+        return template.replace(/\{([^{}\s]+)\}/g, (match, key) => {
+          const val = raw[key];
+          return val !== undefined && val !== "" ? val : match;
+        });
+      }
+
+      function applyTemplateHighlighted(template, raw) {
+        const escaped = escapeHtml(template);
+        return escaped.replace(/\{([^{}\s]+)\}/g, (match, key) => {
+          const val = raw[key];
+          if (val !== undefined && val !== "") {
+            return escapeHtml(val);
+          }
+          return `<span class="missing-var">${match}</span>`;
+        });
+      }
+
+      // Render functions
+      function renderVarChips() {
+        el.varChips.innerHTML = "";
+        if (!state.headers.length) return;
+        const lbl = document.createElement("span");
+        lbl.className = "hint";
+        lbl.textContent = "Переменные:";
+        el.varChips.appendChild(lbl);
+
+        state.headers.forEach((h) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "chip";
+          btn.textContent = `{${h}}`;
+          btn.addEventListener("click", () => insertPlaceholder(`{${h}}`));
+          el.varChips.appendChild(btn);
+        });
+
+        if (!state.headers.includes("greeting")) {
+          const gBtn = document.createElement("button");
+          gBtn.type = "button";
+          gBtn.className = "chip";
+          gBtn.textContent = "{greeting}";
+          gBtn.title = "Автоприветствие: «Добрый день, {name}!» или «Добрый день!»";
+          gBtn.addEventListener("click", () => insertPlaceholder("{greeting}"));
+          el.varChips.appendChild(gBtn);
+        };
+      }
+
+      function insertPlaceholder(token) {
+        const target = state.activeField || el.bodyInput;
+        const start = target.selectionStart ?? target.value.length;
+        const end = target.selectionEnd ?? target.value.length;
+        target.value = target.value.slice(0, start) + token + target.value.slice(end);
+        target.focus();
+        target.setSelectionRange(start + token.length, start + token.length);
+        recomputeAndRender();
+      }
+
+      function renderKPIs() {
+        const total = state.rows.length;
+        const ready = state.rows.filter((r) => r.status === "ok").length;
+        const skipped = total - ready;
+        const totalBytes = state.attachments.reduce((sum, a) => sum + a.size, 0);
+
+        el.kpiTotal.textContent = total;
+        el.kpiReady.textContent = ready;
+        el.kpiSkipped.textContent = skipped;
+        el.kpiAttachSize.textContent = formatBytes(totalBytes);
+        el.btnDownloadAll.textContent = `Скачать все готовые (.zip) — ${ready}`;
+        el.btnDownloadAll.disabled = ready === 0;
+      }
+
+      function renderTable() {
+        el.tableHeadRow.innerHTML = "";
+        el.tableBody.innerHTML = "";
+
+        if (!state.headers.length) {
+          el.tableBody.innerHTML = '<tr><td class="hint" style="padding:16px;">Нет загруженных контактов.</td></tr>';
+          return;
+        }
+
+        const thNum = document.createElement("th");
+        thNum.textContent = "#";
+        el.tableHeadRow.appendChild(thNum);
+
+        const thStatus = document.createElement("th");
+        thStatus.textContent = "Статус";
+        el.tableHeadRow.appendChild(thStatus);
+
+        state.headers.forEach((h) => {
+          const th = document.createElement("th");
+          th.textContent = h;
+          el.tableHeadRow.appendChild(th);
+        });
+
+        state.rows.forEach((item, idx) => {
+          const tr = document.createElement("tr");
+          if (idx === state.selectedIndex) tr.classList.add("selected");
+
+          const tdNum = document.createElement("td");
+          tdNum.textContent = String(idx + 1);
+          tr.appendChild(tdNum);
+
+          const tdStatus = document.createElement("td");
+          const badgeClass =
+            item.status === "ok" ? "status-ok" : item.status === "email" ? "status-err" : "status-warn";
+          tdStatus.innerHTML = `<span class="status-badge ${badgeClass}">${escapeHtml(item.reason)}</span>`;
+          tr.appendChild(tdStatus);
+
+          state.headers.forEach((h) => {
+            const td = document.createElement("td");
+            const val = item.raw[h] || "";
+            td.textContent = val || "—";
+            td.title = val;
+            tr.appendChild(td);
+          });
+
+          tr.addEventListener("click", () => {
+            state.selectedIndex = idx;
+            renderTable();
+            renderPreview();
+          });
+
+          el.tableBody.appendChild(tr);
+        });
+      }
+
+      function renderAttachments() {
+        el.attachList.innerHTML = "";
+        const totalBytes = state.attachments.reduce((sum, a) => sum + a.size, 0);
+        el.attachCountLabel.textContent = `Файлов: ${state.attachments.length}`;
+        el.attachWarn.style.display = totalBytes > 15 * 1024 * 1024 ? "block" : "none";
+
+        state.attachments.forEach((att, idx) => {
+          const row = document.createElement("div");
+          row.className = "attach-item";
+          row.innerHTML = `
+            <div class="attach-meta">
+              <span class="attach-name" title="${escapeHtml(att.name)}">${escapeHtml(att.name)}</span>
+              <span class="attach-size">${formatBytes(att.size)} • ${escapeHtml(att.type || "application/octet-stream")}</span>
+            </div>
+            <button type="button" class="btn-icon-del" aria-label="Удалить вложение">×</button>
+          `;
+          row.querySelector(".btn-icon-del").addEventListener("click", () => {
+            state.attachments.splice(idx, 1);
+            renderAttachments();
+            renderKPIs();
+            renderPreview();
+          });
+          el.attachList.appendChild(row);
+        });
+      }
+
+      function renderPreview() {
+        const total = state.rows.length;
+        if (total === 0) {
+          el.previewCounter.textContent = "0 / 0";
+          el.previewTo.textContent = "—";
+          el.previewSubject.textContent = "—";
+          el.previewStatus.textContent = "—";
+          el.previewBody.textContent = "Загрузите контакты для предпросмотра.";
+          el.previewAttachments.style.display = "none";
+          el.btnPrev.disabled = true;
+          el.btnNext.disabled = true;
+          el.btnDownloadCurrent.disabled = true;
+          return;
+        }
+
+        if (state.selectedIndex >= total) state.selectedIndex = total - 1;
+        if (state.selectedIndex < 0) state.selectedIndex = 0;
+
+        const item = state.rows[state.selectedIndex];
+        el.previewCounter.textContent = `${state.selectedIndex + 1} / ${total}`;
+        el.btnPrev.disabled = state.selectedIndex === 0;
+        el.btnNext.disabled = state.selectedIndex === total - 1;
+        el.btnDownloadCurrent.disabled = !item.email;
+
+        el.previewTo.textContent = item.email || "(не указан)";
+        el.previewSubject.innerHTML = applyTemplateHighlighted(el.subjectInput.value, item.raw);
+        el.previewBody.innerHTML = applyTemplateHighlighted(el.bodyInput.value, item.raw);
+
+        const badgeClass =
+          item.status === "ok" ? "status-ok" : item.status === "email" ? "status-err" : "status-warn";
+        const extra = item.missingVars.length ? ` (пусто: ${item.missingVars.join(", ")})` : "";
+        el.previewStatus.innerHTML = `<span class="status-badge ${badgeClass}">${escapeHtml(item.reason + extra)}</span>`;
+
+        if (state.attachments.length > 0) {
+          el.previewAttachments.style.display = "flex";
+          el.previewAttachments.innerHTML = state.attachments
+            .map((a) => `<span class="preview-attach-pill">📎 ${escapeHtml(a.name)} (${formatBytes(a.size)})</span>`)
+            .join("");
+        } else {
+          el.previewAttachments.style.display = "none";
+          el.previewAttachments.innerHTML = "";
+        }
+      }
+
+      function recomputeAndRender() {
+        validateRows();
+        renderKPIs();
+        renderTable();
+        renderPreview();
+      }
+
+      function loadFromText(text) {
+        const parsed = parseDelimitedText(text);
+        state.headers = parsed.headers;
+        state.rows = parsed.records.map((raw) => ({ raw, email: "", status: "ok", reason: "Готово", missingVars: [] }));
+        state.selectedIndex = 0;
+        renderVarChips();
+        recomputeAndRender();
+        if (state.rows.length > 0) {
+          showToast(`Загружено строк: ${state.rows.length}`);
+        } else {
+          showToast("Не удалось найти строки с данными");
+        }
+      }
+
+      // Build RFC 5322 / RFC 2045 .eml with X-Unsent: 1
+      function buildEml(item) {
+        const subject = applyTemplate(el.subjectInput.value, item.raw);
+        const body = applyTemplate(el.bodyInput.value, item.raw).replace(/\r?\n/g, "\r\n");
+        const encodedSubject = encodeMimeHeader(subject);
+        const encodedBody = wrapBase64(utf8ToBase64(body));
+        const dateStr = new Date().toUTCString();
+
+        const headers = [
+          `X-Unsent: 1`,
+          `MIME-Version: 1.0`,
+          `Date: ${dateStr}`,
+          `To: ${item.email}`,
+          `Subject: ${encodedSubject}`
+        ];
+
+        if (state.attachments.length === 0) {
+          headers.push(`Content-Type: text/plain; charset="UTF-8"`);
+          headers.push(`Content-Transfer-Encoding: base64`);
+          return headers.join("\r\n") + "\r\n\r\n" + encodedBody + "\r\n";
+        }
+
+        const boundary = "----=_MailDraft_" + Math.random().toString(36).slice(2) + "_" + Date.now();
+        headers.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
+
+        const parts = [
+          headers.join("\r\n"),
+          "",
+          `--${boundary}`,
+          `Content-Type: text/plain; charset="UTF-8"`,
+          `Content-Transfer-Encoding: base64`,
+          "",
+          encodedBody
+        ];
+
+        state.attachments.forEach((att) => {
+          const mimeType = att.type || "application/octet-stream";
+          const encName = encodeMimeHeader(att.name);
+          parts.push(
+            `--${boundary}`,
+            `Content-Type: ${mimeType}; name="${encName}"`,
+            `Content-Disposition: attachment; filename="${encName}"`,
+            `Content-Transfer-Encoding: base64`,
+            "",
+            wrapBase64(att.base64)
+          );
+        });
+
+        parts.push(`--${boundary}--`, "");
+        return parts.join("\r\n");
+      }
+
+      function triggerDownload(content, filename) {
+        const blob = new Blob([content], { type: "message/rfc822;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function makeEmlFilename(item, index) {
+        const digits = Math.max(2, String(state.rows.length).length);
+        const num = String(index + 1).padStart(digits, "0");
+        const companyCol = state.headers.find((h) => /company|компан|org/i.test(h));
+        const label = companyCol && item.raw[companyCol] ? item.raw[companyCol] : item.email.split("@")[0];
+        return `${num}_${sanitizeFilename(label)}.eml`;
+      }
+
+      // Attachments handling
+      function addFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+
+        files.forEach((file) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const result = String(reader.result || "");
+            const base64 = result.includes(",") ? result.split(",")[1] : result;
+            state.attachments.push({
+              name: file.name,
+              type: file.type || "application/octet-stream",
+              size: file.size,
+              base64
+            });
+            renderAttachments();
+            renderKPIs();
+            renderPreview();
+          };
+          reader.readAsDataURL(file);
+        });
+        showToast(`Добавлено файлов: ${files.length}`);
+      }
+
+      // Event listeners
+      el.btnLoadDemo.addEventListener("click", () => {
+        el.rawTableInput.value = DEMO_CSV;
+        loadFromText(DEMO_CSV);
+      });
+
+      el.btnParseTable.addEventListener("click", () => {
+        loadFromText(el.rawTableInput.value);
+      });
+
+      el.btnUploadCsv.addEventListener("click", () => el.csvFileInput.click());
+      el.csvFileInput.addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = String(reader.result || "");
+          el.rawTableInput.value = text;
+          loadFromText(text);
+        };
+        reader.readAsText(file, "UTF-8");
+        e.target.value = "";
+      });
+
+
+      el.subjectInput.addEventListener("focus", () => { state.activeField = el.subjectInput; });
+      el.bodyInput.addEventListener("focus", () => { state.activeField = el.bodyInput; });
+      el.subjectInput.addEventListener("input", recomputeAndRender);
+      el.globalDeadlineInput.addEventListener("input", recomputeAndRender);
+      el.bodyInput.addEventListener("input", recomputeAndRender);
+
+      el.attachDropzone.addEventListener("click", () => el.attachFileInput.click());
+      el.attachDropzone.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          el.attachFileInput.click();
+        }
+      });
+      el.attachFileInput.addEventListener("change", (e) => {
+        addFiles(e.target.files);
+        e.target.value = "";
+      });
+      el.attachDropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        el.attachDropzone.classList.add("dragover");
+      });
+      el.attachDropzone.addEventListener("dragleave", () => {
+        el.attachDropzone.classList.remove("dragover");
+      });
+      el.attachDropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        el.attachDropzone.classList.remove("dragover");
+        addFiles(e.dataTransfer.files);
+      });
+
+      el.btnPrev.addEventListener("click", () => {
+        if (state.selectedIndex > 0) {
+          state.selectedIndex--;
+          renderTable();
+          renderPreview();
+        }
+      });
+      el.btnNext.addEventListener("click", () => {
+        if (state.selectedIndex < state.rows.length - 1) {
+          state.selectedIndex++;
+          renderTable();
+          renderPreview();
+        }
+      });
+
+      el.btnDownloadCurrent.addEventListener("click", () => {
+        const item = state.rows[state.selectedIndex];
+        if (!item || !item.email) return;
+        const eml = buildEml(item);
+        triggerDownload(eml, makeEmlFilename(item, state.selectedIndex));
+        showToast("Текущий черновик .eml скачан");
+      });
+
+      el.btnDownloadAll.addEventListener("click", async () => {
+        const valid = state.rows
+          .map((item, idx) => ({ item, idx }))
+          .filter(({ item }) => item.status === "ok");
+        if (!valid.length) return;
+
+        el.btnDownloadAll.disabled = true;
+        el.progressWrap.style.display = "block";
+        el.progressFill.style.width = "50%";
+
+        try {
+          await downloadAllAsZip(
+            valid,
+            ({ item }) => buildEml(item),
+            ({ item, idx }) => makeEmlFilename(item, idx)
+          );
+          el.progressFill.style.width = "100%";
+          showToast(`Архив drafts_outlook.zip готов (${valid.length} шт.)`);
+        } catch (err) {
+          console.error(err);
+          showToast("Ошибка при сборке ZIP-архива");
+        }
+
+        setTimeout(() => {
+          el.progressWrap.style.display = "none";
+          el.progressFill.style.width = "0%";
+          el.btnDownloadAll.disabled = false;
+        }, 700);
+      });
+
+      // Boot with demo data for immediate preview & screenshots
+      el.rawTableInput.value = DEMO_CSV;
+      loadFromText(DEMO_CSV);
+    })();
+
+
+// --- Мини-сборщик ZIP без зависимостей (метод STORE, поддержка UTF-8) ---
+    function makeCrc32Table() {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let j = 0; j < 8; j++) {
+          c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[i] = c >>> 0;
+      }
+      return table;
+    }
+    const CRC32_TABLE = makeCrc32Table();
+
+    function crc32(bytes) {
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) {
+        crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+      }
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function createZipBlob(files) {
+      // files: массив объектов { name: "file.eml", content: Uint8Array }
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+
+      for (const file of files) {
+        const nameBytes = encoder.encode(file.name);
+        const data = file.content;
+        const crc = crc32(data);
+        const size = data.length;
+
+        // Local file header (30 байт + имя)
+        const lh = new ArrayBuffer(30);
+        const lv = new DataView(lh);
+        lv.setUint32(0, 0x04034b50, true); // signature
+        lv.setUint16(4, 20, true);         // version needed
+        lv.setUint16(6, 0x0800, true);     // UTF-8 flag
+        lv.setUint16(8, 0, true);          // method: 0 (STORE)
+        lv.setUint16(10, 0, true);         // time
+        lv.setUint16(12, 0, true);         // date
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, size, true);
+        lv.setUint32(22, size, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);
+
+        localParts.push(new Uint8Array(lh), nameBytes, data);
+
+        // Central directory header (46 байт + имя)
+        const ch = new ArrayBuffer(46);
+        const cv = new DataView(ch);
+        cv.setUint32(0, 0x02014b50, true); // signature
+        cv.setUint16(4, 20, true);         // version made by
+        cv.setUint16(6, 20, true);         // version needed
+        cv.setUint16(8, 0x0800, true);     // UTF-8 flag
+        cv.setUint16(10, 0, true);         // method: 0 (STORE)
+        cv.setUint16(12, 0, true);
+        cv.setUint16(14, 0, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, size, true);
+        cv.setUint32(24, size, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true);
+        cv.setUint16(32, 0, true);
+        cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true);
+        cv.setUint32(42, offset, true);
+
+        centralParts.push(new Uint8Array(ch), nameBytes);
+        offset += 30 + nameBytes.length + size;
+      }
+
+      let centralSize = 0;
+      for (const p of centralParts) centralSize += p.length;
+
+      // End of central directory record (22 байта)
+      const eocd = new ArrayBuffer(22);
+      const ev = new DataView(eocd);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true);
+      ev.setUint16(8, files.length, true);
+      ev.setUint16(10, files.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, offset, true);
+      ev.setUint16(20, 0, true);
+
+      return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], {
+        type: "application/zip"
+      });
+    }
+
+    async function downloadAllAsZip(readyContacts, buildEmlString, makeFileName) {
+      const encoder = new TextEncoder();
+      const zipEntries = readyContacts.map((contact, idx) => ({
+        name: makeFileName(contact, idx),          // например: "01_company_name.eml"
+        content: encoder.encode(buildEmlString(contact))
+      }));
+
+      const zipBlob = createZipBlob(zipEntries);
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "drafts_outlook.zip";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  </script>
+</body>
+</html>
